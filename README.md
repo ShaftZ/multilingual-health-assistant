@@ -62,7 +62,7 @@ Health data is special category data (Art. 9). The app implements these technica
 - **Envelope encryption**: a key encryption key wraps one data key per user; fields are encrypted with AES-256-GCM, bound to their table, user and row, so ciphertext cannot be moved elsewhere. Key rotation is supported.
 - **Blind index** (HMAC) for login, so the e-mail address is not stored in clear text.
 - **Explicit, versioned consent**, unchecked by default. Sharing values with relatives is a second, separate consent. Both can be withdrawn.
-- **Data subject rights**: export (Art. 15 and 20) and account deletion including the user's key (Art. 17) in the API.
+- **Data subject rights**: export (Art. 15 and 20) and account deletion including the user's key (Art. 17), all available in the app.
 - **Data minimisation**: no medication names in push notifications or family messages; validation errors never echo the input.
 - **Security**: Argon2id passwords, HttpOnly Secure SameSite cookies, login rate limit, per-user query scoping, Web Push endpoint allow list against SSRF.
 
@@ -129,7 +129,6 @@ Use an empty database: the tests drop its tables. Without `TEST_DATABASE_URL` th
 - A critical value is sent to relatives without a cancel countdown.
 - Spoken reminders work only while the app is open; otherwise a push notification is shown.
 - No e-mail verification, password reset, phone calls, or consent step for the relatives.
-- Data export, account deletion and consent withdrawal have no screens yet.
 
 ## Third-party licences
 

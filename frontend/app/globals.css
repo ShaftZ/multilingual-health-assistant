@@ -407,3 +407,10 @@ input[type="time"] {
   font-weight: 700;
   text-align: center;
 }
+
+button.emergency-outline {
+  border: 2px solid #b00020;
+  background: #fff;
+  color: #b00020;
+  font-weight: 700;
+}

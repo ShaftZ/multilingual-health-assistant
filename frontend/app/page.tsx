@@ -5,6 +5,7 @@ import AlertContacts from "../components/AlertContacts";
 import AuthForm from "../components/AuthForm";
 import Contacts from "../components/Contacts";
 import Measurements from "../components/Measurements";
+import MyData from "../components/MyData";
 import Medications from "../components/Medications";
 import Reports from "../components/Reports";
 import VoiceAssistant from "../components/VoiceAssistant";
@@ -90,6 +91,7 @@ export default function Home() {
           />
           <Reports text={text} language={language} onSignedOut={signOut} />
           <Contacts text={text} contacts={contacts} onChanged={loadContacts} onSignedOut={signOut} />
+          <MyData text={text} onSignedOut={signOut} />
           <button className="secondary" onClick={async () => {
               await disableNotifications().catch(() => undefined);
               await api("/auth/logout", "POST");

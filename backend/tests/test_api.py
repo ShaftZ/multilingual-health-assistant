@@ -198,3 +198,12 @@ def test_erasure_needs_the_password_and_removes_everything(engine, user):
         assert count(engine, model) == 0
     with Session(engine) as session:
         assert "user.erased" in session.scalars(select(AuditEvent.action)).all()
+
+
+def test_consent_state_follows_withdrawal_and_grant(user):
+    assert user.get("/me/consent").json() == {"enabled": True}
+    assert user.delete("/me/consent").status_code == 204
+    assert user.get("/me/consent").json() == {"enabled": False}
+    body = {"accept_health_data_processing": True, "policy_version": "2026-12"}
+    assert user.post("/me/consent", json=body).status_code == 204
+    assert user.get("/me/consent").json() == {"enabled": True}

@@ -82,6 +82,11 @@ def export(request: Request, response: Response, db: Db, user_id: CurrentUser) -
     return privacy.export_user(db, request.app.state.keyring, user_id)
 
 
+@router.get("/me/consent", tags=["account"])
+def consent(db: Db, user_id: CurrentUser) -> dict:
+    return {"enabled": records.has_consent(db, user_id, records.HEALTH_PURPOSE)}
+
+
 @router.post("/me/consent", status_code=204, tags=["account"])
 def grant_consent(data: ConsentGrant, db: Db, user_id: CurrentUser, config: Config) -> None:
     _require_current_policy(config, data.policy_version)
