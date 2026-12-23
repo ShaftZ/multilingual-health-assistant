@@ -1,0 +1,111 @@
+name: saglik-asistani
+
+x-backend: &backend
+  build: ./backend
+  environment:
+    SECRETS_DIR: /run/secrets
+    POSTGRES_HOST: db
+    REDIS_HOST: redis
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: health
+      POSTGRES_DB: health
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [postgres_password]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U health -d health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$(cat /run/secrets/redis_password)\""]
+    secrets: [redis_password]
+    volumes: ["redisdata:/data"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$(cat /run/secrets/redis_password)\" --no-auth-warning ping | grep PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    secrets: [postgres_password]
+    networks: [data]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    <<: *backend
+    restart: unless-stopped
+    secrets: [postgres_password, redis_password, kek_keyring, blind_index_key, vapid_private_key]
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["./models:/models:ro"]
+    networks: [data, edge]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  worker:
+    <<: *backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    secrets: [postgres_password, redis_password, kek_keyring]
+    networks: [data, edge]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  reminders:
+    <<: *backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.reminder_worker"]
+    secrets: [postgres_password, kek_keyring, vapid_private_key]
+    networks: [data, edge]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    networks: [edge]
+    depends_on: [backend]
+
+networks:
+  data:
+    internal: true
+  edge:
+
+volumes:
+  pgdata:
+  redisdata:
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password
+  redis_password:
+    file: ./secrets/redis_password
+  kek_keyring:
+    file: ./secrets/kek_keyring
+  blind_index_key:
+    file: ./secrets/blind_index_key
+  vapid_private_key:
+    file: ./secrets/vapid_private_key
