@@ -56,6 +56,9 @@ export default function Home() {
         ))}
       </nav>
       <h1 lang={language}>{text.title}</h1>
+      <p className="demo" role="note">
+        {text.demo}
+      </p>
       {signedIn === null && <p>{text.loading}</p>}
       {signedIn === false && <AuthForm text={text} language={language} onSignedIn={loadUser} />}
       {signedIn && (

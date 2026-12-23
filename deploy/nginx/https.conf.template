@@ -49,6 +49,10 @@ server {
     proxy_set_header X-Forwarded-Proto https;
     proxy_read_timeout 90s;
 
+    location = /healthz {
+        proxy_pass $app/api/health/live;
+    }
+
     location ~ ^/api/auth/(login|register)$ {
         limit_req zone=auth burst=5 nodelay;
         limit_req_status 429;
