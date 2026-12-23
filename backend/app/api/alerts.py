@@ -25,6 +25,8 @@ class DeliveryOut(BaseModel):
 
 class AlertOut(BaseModel):
     id: uuid.UUID
+    kind: str
+    shared: bool
     created_at: datetime
     deliveries: list[DeliveryOut]
 
@@ -42,10 +44,16 @@ def _out(db: Session, vault: UserVault, alert: EmergencyAlert) -> AlertOut:
             contact.details_enc, ContactDetails, EmergencyContact.__tablename__, contact.id
         )
         deliveries.append(DeliveryOut(name=details.name, phone=details.phone, status=delivery.status))
-    return AlertOut(id=alert.id, created_at=alert.created_at, deliveries=deliveries)
+    return AlertOut(
+        id=alert.id,
+        kind=alert.kind,
+        shared=alert.payload_enc is not None,
+        created_at=alert.created_at,
+        deliveries=deliveries,
+    )
 
 
-def _wake_worker(redis: Redis, alert_id: uuid.UUID) -> None:
+def wake_worker(redis: Redis, alert_id: uuid.UUID) -> None:
     try:
         redis.lpush(alerts.QUEUE, str(alert_id))
     except RedisError:
@@ -57,11 +65,11 @@ def raise_alert(
     response: Response, tasks: BackgroundTasks, db: Db, vault: Vault, redis: RedisClient
 ) -> AlertOut:
     try:
-        alert, created = alerts.raise_alert(db, vault.user_id)
+        alert, created = alerts.raise_alert(db, vault)
     except alerts.NoContacts:
         raise HTTPException(409, "there are no emergency contacts") from None
     if created:
-        tasks.add_task(_wake_worker, redis, alert.id)
+        tasks.add_task(wake_worker, redis, alert.id)
     else:
         response.status_code = 200
     return _out(db, vault, alert)

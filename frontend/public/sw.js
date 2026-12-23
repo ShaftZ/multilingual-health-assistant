@@ -1,4 +1,4 @@
-const CACHE = "offline-v1";
+const CACHE = "offline-v2";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (event) => {

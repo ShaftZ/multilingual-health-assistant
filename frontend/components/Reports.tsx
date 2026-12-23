@@ -105,6 +105,12 @@ export default function Reports({ text, language, onSignedOut }: Props) {
           <button className="primary" onClick={() => window.print()}>
             {text.report.print}
           </button>
+          <a className="download" href={`/api/reports/${report.id}/pdf`} download>
+            {text.report.pdf}
+          </a>
+          <a className="download" href={`/api/reports/${report.id}/fhir`} download>
+            {text.report.fhir}
+          </a>
           <button className="secondary" onClick={() => remove(report.id)}>
             {confirming ? text.confirmRemove : text.remove}
           </button>

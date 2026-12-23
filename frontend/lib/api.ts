@@ -1,17 +1,18 @@
 export type Measurement =
   | { kind: "blood_pressure"; systolic: number; diastolic: number; pulse: number | null }
   | { kind: "blood_glucose"; mg_dl: number; fasting: boolean }
-  | { kind: "symptom"; text: string };
+  | { kind: "symptom"; text: string; codes?: string[] };
 
-export type HealthLog = { id: string; recorded_at: string; measurement: Measurement };
+export type HealthLog = { id: string; recorded_at: string; measurement: Measurement; alert_id: string | null };
 
 export type Contact = {
   id: string;
   priority: number;
-  details: { name: string; phone: string; relation: string };
+  details: { name: string; phone: string; relation: string; email: string; telegram_chat_id: string };
 };
 export type Alert = {
   id: string;
+  shared: boolean;
   deliveries: { name: string; phone: string; status: "pending" | "sent" | "simulated" | "failed" }[];
 };
 
@@ -37,8 +38,22 @@ export class ApiError extends Error {
 export type Interpretation = {
   intent: "measurement" | "emergency" | "confirm" | "reject" | "unclear";
   transcript: string;
-  measurement: Measurement | null;
+  measurements: Measurement[];
+  medication_taken: boolean | null;
+  doses: { id: string; due_at: string; name: string; dose: string }[];
+  doubts: ("unusual_value" | "differs_from_history" | "low_confidence")[];
+  rejected: ("blood_pressure" | "blood_glucose")[];
 };
+
+export async function synthesize(message: string, language: string): Promise<Blob> {
+  const response = await fetch("/api/voice/speak", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: message, language }),
+  });
+  if (!response.ok) throw new ApiError(response.status);
+  return response.blob();
+}
 
 async function send<T>(path: string, init: RequestInit): Promise<T> {
   let response: Response;

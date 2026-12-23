@@ -1,14 +1,25 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { api, ApiError, Contact } from "../lib/api";
-import { errorText, Text } from "../lib/text";
+import { errorText, POLICY_VERSION, Text } from "../lib/text";
 
 type Props = { text: Text; contacts: Contact[]; onChanged: () => Promise<void>; onSignedOut: () => void };
 
 export default function Contacts({ text, contacts, onChanged, onSignedOut }: Props) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [status, setStatus] = useState<number | null>(null);
+  const [sharing, setSharing] = useState(false);
+
+  useEffect(() => {
+    api<{ enabled: boolean }>("/me/sharing").then((value) => setSharing(value.enabled)).catch(() => undefined);
+  }, []);
+
+  async function share(enabled: boolean) {
+    const body = { accept_health_data_processing: true, policy_version: POLICY_VERSION };
+    const done = await run(() => (enabled ? api("/me/sharing", "POST", body) : api("/me/sharing", "DELETE")));
+    if (done) setSharing(enabled);
+  }
 
   async function run(action: () => Promise<unknown>) {
     setStatus(null);
@@ -32,6 +43,8 @@ export default function Contacts({ text, contacts, onChanged, onSignedOut }: Pro
       name: String(data.get("name")),
       phone: String(data.get("phone")).trim(),
       relation: String(data.get("relation")),
+      email: String(data.get("email")).trim(),
+      telegram_chat_id: String(data.get("telegram")).trim(),
     };
     const priority = Math.min(contacts.length + 1, 10);
     if (await run(() => api("/emergency-contacts", "POST", { details, priority }))) form.reset();
@@ -52,13 +65,21 @@ export default function Contacts({ text, contacts, onChanged, onSignedOut }: Pro
             <strong>
               {contact.details.name} ({contact.details.relation})
             </strong>
-            <span>{contact.details.phone}</span>
+            <span>
+              {[contact.details.phone, contact.details.email, contact.details.telegram_chat_id && "Telegram"]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
             <button className="secondary" onClick={() => remove(contact.id)}>
               {confirming === contact.id ? text.confirmRemove : text.remove}
             </button>
           </li>
         ))}
       </ul>
+      <label className="check">
+        <input type="checkbox" checked={sharing} onChange={(event) => share(event.target.checked)} />
+        <span>{text.contacts.share}</span>
+      </label>
       <form onSubmit={add}>
         <label>
           {text.contacts.name}
@@ -71,6 +92,14 @@ export default function Contacts({ text, contacts, onChanged, onSignedOut }: Pro
         <label>
           {text.contacts.relation}
           <input name="relation" required />
+        </label>
+        <label>
+          {text.contacts.email}
+          <input name="email" type="email" />
+        </label>
+        <label>
+          {text.contacts.telegram}
+          <input name="telegram" inputMode="numeric" pattern="\-?[0-9]{3,20}" />
         </label>
         <button className="primary">{text.contacts.add}</button>
       </form>

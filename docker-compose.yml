@@ -64,6 +64,9 @@ services:
     <<: *backend
     restart: unless-stopped
     command: ["python", "-m", "app.worker"]
+    env_file:
+      - path: .env
+        required: false
     secrets: [postgres_password, redis_password, kek_keyring]
     networks: [data, edge]
     depends_on:
@@ -72,10 +75,10 @@ services:
       redis:
         condition: service_healthy
 
-  reminders:
+  escalation:
     <<: *backend
     restart: unless-stopped
-    command: ["python", "-m", "app.reminder_worker"]
+    command: ["python", "-m", "app.workers.escalation_worker"]
     secrets: [postgres_password, kek_keyring, vapid_private_key]
     networks: [data, edge]
     depends_on:

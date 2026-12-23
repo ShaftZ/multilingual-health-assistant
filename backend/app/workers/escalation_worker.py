@@ -12,7 +12,7 @@ INTERVAL_SECONDS = 30
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
-    log = logging.getLogger("reminders")
+    log = logging.getLogger("escalation")
     settings = get_settings()
     keyring = Keyring.from_json(settings.secret("kek_keyring"))
     pusher = push.WebPusher(settings.secret("vapid_private_key"), settings.vapid_subject)
@@ -21,8 +21,10 @@ def main() -> None:
             now = datetime.now(UTC)
             reminders.plan_all(get_engine(), now)
             reminders.notify_due(get_engine(), keyring, pusher, now)
+            reminders.notify_again(get_engine(), keyring, pusher, now)
+            reminders.escalate_missed(get_engine(), keyring, now)
         except Exception as error:
-            log.error("reminder run failed: %s", type(error).__name__)
+            log.error("escalation run failed: %s", type(error).__name__)
         time.sleep(INTERVAL_SECONDS)
 
 

@@ -191,7 +191,7 @@ p {
 h1 {
   width: 100%;
   margin: 0;
-  font-size: 1.75rem;
+  font-size: clamp(1.25rem, 6.5vw, 1.75rem);
   hyphens: auto;
   overflow-wrap: break-word;
 }
@@ -322,4 +322,78 @@ button.emergency {
 
 input[type="time"] {
   min-width: 10rem;
+}
+
+.download {
+  display: block;
+  margin: 0.5rem 0;
+  padding: 1rem;
+  border: 3px solid #0b4f6c;
+  border-radius: 0.75rem;
+  color: #0b4f6c;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+}
+
+.proposal strong {
+  display: block;
+  margin-bottom: 0.5rem;
+}
+
+@media print {
+  .download {
+    display: none;
+  }
+}
+
+.hotlines {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  width: 100%;
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 0.5rem 0;
+  background: #fff;
+}
+
+.hotlines a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 5rem;
+  padding: 0.5rem;
+  border-radius: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+}
+
+.hotlines .emergency {
+  position: static;
+  margin: 0;
+  font-size: clamp(1.25rem, 6.5vw, 1.75rem);
+}
+
+.oncall {
+  border: 3px solid #0b4f6c;
+  background: #fff;
+  color: #0b4f6c;
+  font-size: clamp(0.875rem, 4vw, 1.1rem);
+  hyphens: manual;
+}
+
+.oncall strong {
+  font-size: clamp(1.25rem, 6.5vw, 1.75rem);
+  white-space: nowrap;
+}
+
+@media print {
+  .hotlines {
+    display: none;
+  }
 }

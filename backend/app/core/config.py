@@ -22,7 +22,17 @@ class Settings(BaseSettings):
     stt_max_bytes: int = 2_000_000
     stt_max_seconds: int = 30
     voice_requests_per_minute: int = 20
-    notifier: str = "disabled"
+    tts_model_dir: Path = Path("/models/piper")
+    tts_voices: dict[str, str] = {
+        "tr": "tr_TR-dfki-medium",
+        "de": "de_DE-thorsten-medium",
+    }
+    tts_length_scale: float = 1.25
+    speech_output_per_minute: int = 30
+    critical_systolic_low: int = 85
+    critical_systolic_high: int = 180
+    critical_glucose_low: int = 60
+    critical_glucose_high: int = 300
     vapid_subject: str = "mailto:admin@example.com"
 
     def secret(self, name: str) -> str:

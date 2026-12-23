@@ -93,6 +93,23 @@ def withdraw_consent(db: Db, user_id: CurrentUser) -> None:
     privacy.withdraw_consent(db, user_id, records.HEALTH_PURPOSE)
 
 
+@router.get("/me/sharing", tags=["account"])
+def sharing(db: Db, user_id: CurrentUser) -> dict:
+    return {"enabled": records.has_consent(db, user_id, records.SHARING_PURPOSE)}
+
+
+@router.post("/me/sharing", status_code=204, tags=["account"])
+def enable_sharing(data: ConsentGrant, db: Db, user_id: CurrentUser, config: Config) -> None:
+    _require_current_policy(config, data.policy_version)
+    records.require_consent(db, user_id)
+    records.grant_consent(db, user_id, data.policy_version, records.SHARING_PURPOSE)
+
+
+@router.delete("/me/sharing", status_code=204, tags=["account"])
+def disable_sharing(db: Db, user_id: CurrentUser) -> None:
+    privacy.withdraw_consent(db, user_id, records.SHARING_PURPOSE)
+
+
 @router.post("/me/erase", status_code=204, tags=["account"])
 def erase(data: PasswordConfirmation, response: Response, db: Db, user_id: CurrentUser) -> None:
     if not auth.verify_password(db, user_id, data.password):

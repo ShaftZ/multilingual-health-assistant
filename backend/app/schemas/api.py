@@ -43,6 +43,7 @@ class NewHealthLog(Input):
 
 class HealthLogOut(NewHealthLog):
     id: uuid.UUID
+    alert_id: uuid.UUID | None = None
 
 
 class NewMedication(Input):
@@ -73,6 +74,10 @@ class NewContact(Input):
     def dialable_phone(cls, details: ContactDetails) -> ContactDetails:
         if not re.fullmatch(r"\+?[0-9][0-9 ()/-]{4,24}", details.phone):
             raise ValueError("the phone number cannot be dialled")
+        if details.email and not re.fullmatch(r"[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+", details.email):
+            raise ValueError("the e-mail address is not valid")
+        if details.telegram_chat_id and not re.fullmatch(r"-?[0-9]{3,20}", details.telegram_chat_id):
+            raise ValueError("the Telegram chat id is a number")
         return details
 
 

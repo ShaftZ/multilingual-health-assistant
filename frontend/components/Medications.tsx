@@ -1,13 +1,15 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, Medication, Reminder } from "../lib/api";
 import { disableNotifications, enableNotifications, notificationsEnabled } from "../lib/push";
 import { errorText, Language, Text } from "../lib/text";
+import { speak } from "../lib/voice";
 
 type Props = { text: Text; language: Language; timeZone: string; onSignedOut: () => void };
 
-const REFRESH_MS = 60000;
+const REFRESH_MS = 30000;
+const SECOND_AFTER_MS = 15 * 60000;
 
 function today(): string {
   const now = new Date();
@@ -22,6 +24,22 @@ export default function Medications({ text, language, timeZone, onSignedOut }: P
   const [confirming, setConfirming] = useState<string | null>(null);
   const [status, setStatus] = useState<number | null>(null);
   const [notifications, setNotifications] = useState<"off" | "on" | "unavailable">("off");
+
+  const announced = useRef(new Set<string>());
+
+  useEffect(() => {
+    let again = false;
+    let fresh = false;
+    for (const item of reminders.filter((reminder) => reminder.state === "due")) {
+      const second = Date.now() - Date.parse(item.due_at) >= SECOND_AFTER_MS;
+      const key = `${item.id}:${second}`;
+      if (announced.current.has(key)) continue;
+      announced.current.add(key);
+      again ||= second;
+      fresh = true;
+    }
+    if (fresh) void speak(again ? text.medication.spokenAgain : text.medication.spoken, language);
+  }, [reminders, text, language]);
 
   const fail = useCallback(
     (error: unknown) => {
@@ -114,7 +132,7 @@ export default function Medications({ text, language, timeZone, onSignedOut }: P
                 {text.medication.take}
               </button>
             )}
-            {item.state === "due" && (
+            {(item.state === "due" || item.state === "missed") && (
               <button
                 className="secondary"
                 onClick={() => run(() => api(`/reminders/${item.id}`, "POST", { status: "skipped" }))}

@@ -1,8 +1,6 @@
 import re
 
-from pydantic import ValidationError
-
-from app.schemas.sensitive import BloodGlucose, BloodPressure, SymptomNote
+from app.schemas.sensitive import BloodPressure
 
 EMERGENCY = (
     r"imdat",
@@ -32,9 +30,9 @@ NO = {"hayır", "iptal", "yanlış", "nein", "abbrechen", "falsch", "no", "cance
 PRESSURE_WORD = re.compile(r"tansiyon|blutdruck|blood pressure")
 PULSE = re.compile(r"(?:nabız|nabzım|puls|pulse)\D{0,12}?(\d{2,3})")
 SUFFIX = r"['’]\s*[yd]?[ea]\b"
-PAIR = re.compile(rf"(\d{{1,3}})\s*(?:/|-|zu\b|über\b|over\b|{SUFFIX})\s*(\d{{1,3}})")
+PAIR = re.compile(rf"(\d{{1,3}})\s*(?:/|-|bölü\b|zu\b|über\b|over\b|{SUFFIX})\s*(\d{{1,3}})")
 SPOKEN_PAIR = re.compile(rf"(\d{{1,2}})\s*{SUFFIX}\s*(\d{{1,2}})")
-CLEAR_PAIR = re.compile(r"\d{2,3}\s*(?:/|zu\b|over\b)\s*\d{2,3}")
+CLEAR_PAIR = re.compile(r"\d{2,3}\s*(?:/|bölü\b|zu\b|over\b)\s*\d{2,3}")
 GLUCOSE_WORD = re.compile(r"şeker|zucker|sugar|glucose|glukose")
 FASTING = re.compile(r"aç karn|açken|açlık|nüchtern|fasting")
 INTEGER = re.compile(r"(?<![\d.,])\d{2,3}(?![.,]?\d)")
@@ -80,22 +78,3 @@ def _pressure(value: str) -> BloodPressure | None:
 def _looks_like_pressure(value: str) -> bool:
     pair = SPOKEN_PAIR.search(value)
     return bool(pair) and 8 <= int(pair[1]) <= 25 and 4 <= int(pair[2]) <= 15
-
-
-def measurement(text: str) -> BloodPressure | BloodGlucose | SymptomNote | None:
-    value = normalize(text)
-    if not value:
-        return None
-    try:
-        if PRESSURE_WORD.search(value) or CLEAR_PAIR.search(value):
-            return _pressure(value)
-        if GLUCOSE_WORD.search(value):
-            numbers = INTEGER.findall(value)
-            if len(numbers) != 1:
-                return None
-            return BloodGlucose(mg_dl=int(numbers[0]), fasting=bool(FASTING.search(value)))
-        if _looks_like_pressure(value):
-            return None
-        return SymptomNote(text=text.strip())
-    except ValidationError:
-        return None

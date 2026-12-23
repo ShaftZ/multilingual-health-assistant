@@ -8,8 +8,10 @@ from app.models import AuditEvent, Consent, EmergencyContact, HealthLog, Medicat
 from app.schemas.sensitive import BloodGlucose, BloodPressure, ContactDetails, MedicationDetails, Profile, SymptomNote
 from app.security.crypto import Keyring, blind_index
 from app.services.vault import UserVault
+from app.services.voice_pipeline import find_symptoms
 
 HEALTH_PURPOSE = "health_data_processing"
+SHARING_PURPOSE = "share_with_contacts"
 
 
 class ConsentRequired(Exception):
@@ -41,23 +43,31 @@ def find_user_by_email(session: Session, index_key: str, email: str) -> User | N
     return session.scalar(select(User).where(User.email_index == blind_index(email, index_key)))
 
 
-def require_consent(session: Session, user_id: uuid.UUID) -> None:
+def has_consent(session: Session, user_id: uuid.UUID, purpose: str = HEALTH_PURPOSE) -> bool:
     active = session.scalars(
         select(Consent.id).where(
             Consent.user_id == user_id,
-            Consent.purpose == HEALTH_PURPOSE,
+            Consent.purpose == purpose,
             Consent.withdrawn_at.is_(None),
         )
     ).first()
-    if active is None:
+    return active is not None
+
+
+def may_share(session: Session, user_id: uuid.UUID) -> bool:
+    return has_consent(session, user_id) and has_consent(session, user_id, SHARING_PURPOSE)
+
+
+def require_consent(session: Session, user_id: uuid.UUID) -> None:
+    if not has_consent(session, user_id):
         raise ConsentRequired
 
 
-def grant_consent(session: Session, user_id: uuid.UUID, policy_version: str) -> None:
-    try:
-        require_consent(session, user_id)
-    except ConsentRequired:
-        session.add(Consent(user_id=user_id, purpose=HEALTH_PURPOSE, policy_version=policy_version))
+def grant_consent(
+    session: Session, user_id: uuid.UUID, policy_version: str, purpose: str = HEALTH_PURPOSE
+) -> None:
+    if not has_consent(session, user_id, purpose):
+        session.add(Consent(user_id=user_id, purpose=purpose, policy_version=policy_version))
         session.add(AuditEvent(subject_id=user_id, action="consent.granted"))
 
 
@@ -68,6 +78,8 @@ def add_health_log(
     recorded_at: datetime,
 ) -> HealthLog:
     require_consent(session, vault.user_id)
+    if isinstance(measurement, SymptomNote):
+        measurement = measurement.model_copy(update={"codes": find_symptoms(measurement.text)})
     row = HealthLog(id=uuid.uuid4(), user_id=vault.user_id, recorded_at=recorded_at)
     row.payload_enc = vault.seal(measurement, HealthLog.__tablename__, row.id)
     session.add(row)

@@ -25,6 +25,8 @@ class ContactDetails(Sensitive):
     name: str
     phone: str
     relation: str
+    email: str = ""
+    telegram_chat_id: str = ""
 
 
 class BloodPressure(Sensitive):
@@ -49,6 +51,7 @@ class BloodGlucose(Sensitive):
 class SymptomNote(Sensitive):
     kind: Literal["symptom"] = "symptom"
     text: str = Field(min_length=1, max_length=4000)
+    codes: list[str] = []
 
 
 Measurement = Annotated[BloodPressure | BloodGlucose | SymptomNote, Field(discriminator="kind")]
@@ -107,3 +110,8 @@ class PushTarget(Sensitive):
 
     endpoint: str = Field(max_length=2048)
     keys: PushKeys
+
+
+class AlertPayload(Sensitive):
+    readings: list[ReportReading] = []
+    missed: list[datetime] = []

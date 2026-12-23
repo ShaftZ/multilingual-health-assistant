@@ -4,7 +4,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.models import AlertDelivery, AuditEvent, Consent, EmergencyAlert, EmergencyContact, HealthLog, MedicalReport, Medication, MedicationReminder, User, UserKey
-from app.schemas.sensitive import ContactDetails, Measurement, MedicationDetails, Profile, ReportContent
+from app.schemas.sensitive import AlertPayload, ContactDetails, Measurement, MedicationDetails, Profile, ReportContent
 from app.security.crypto import Keyring
 from app.services.vault import UserVault
 
@@ -38,7 +38,17 @@ def export_user(session: Session, keyring: Keyring, user_id: uuid.UUID) -> dict:
             | vault.unseal(getattr(row, column), schema, model.__tablename__, row.id).model_dump()
             for row in rows
         ]
-    for model in (EmergencyAlert, AlertDelivery, MedicationReminder):
+    alerts = session.scalars(select(EmergencyAlert).where(EmergencyAlert.user_id == user_id))
+    result[EmergencyAlert.__tablename__] = [
+        _plain_columns(row, "payload_enc")
+        | (
+            vault.unseal(row.payload_enc, AlertPayload, EmergencyAlert.__tablename__, row.id).model_dump()
+            if row.payload_enc
+            else {}
+        )
+        for row in alerts
+    ]
+    for model in (AlertDelivery, MedicationReminder):
         rows = session.scalars(select(model).where(model.user_id == user_id))
         result[model.__tablename__] = [_plain_columns(row) for row in rows]
     session.add(AuditEvent(subject_id=user_id, action="user.exported"))

@@ -2,11 +2,16 @@ import pytest
 
 from app.main import app
 from app.schemas.sensitive import BloodGlucose, BloodPressure, SymptomNote
-from app.services import nlu
+from app.services import nlu, voice_pipeline
 from app.services.stt import SpeechUnavailable, WhisperTranscriber, get_transcriber
 from test_api import api, user
 
 AUDIO = {"Content-Type": "audio/webm"}
+
+
+def first(text):
+    found = voice_pipeline.extract(text, "tr").measurements
+    return found[0] if found else None
 
 
 @pytest.mark.parametrize(
@@ -19,14 +24,14 @@ AUDIO = {"Content-Type": "audio/webm"}
         ("Tansiyonum 140-90, nabzım 72.", BloodPressure(systolic=140, diastolic=90, pulse=72)),
         ("Tansiyonum 13-8.", BloodPressure(systolic=130, diastolic=80)),
         ("Tansiyonum 14'de 9.", BloodPressure(systolic=140, diastolic=90)),
-        ("2-3 gündür başım ağrıyor", SymptomNote(text="2-3 gündür başım ağrıyor")),
+        ("2-3 gündür başım ağrıyor", SymptomNote(text="2-3 gündür başım ağrıyor", codes=["headache"])),
         ("Açken şekerim 110", BloodGlucose(mg_dl=110, fasting=True)),
         ("Mein Blutzucker ist 145", BloodGlucose(mg_dl=145)),
-        ("Başım dönüyor", SymptomNote(text="Başım dönüyor")),
+        ("Başım dönüyor", SymptomNote(text="Başım dönüyor", codes=["dizziness"])),
     ],
 )
 def test_measurements_are_recognised(text, expected):
-    assert nlu.measurement(text) == expected
+    assert first(text) == expected
 
 
 @pytest.mark.parametrize(
@@ -34,7 +39,7 @@ def test_measurements_are_recognised(text, expected):
     ["", "Tansiyonum yüksek", "Blutdruck 80 zu 120", "Zucker 6,5", "Şekerim 110 ya da 120", "Tansiyon 900/90", "Zansiyonum 14'de 9."],
 )
 def test_ambiguous_numbers_are_not_guessed(text):
-    assert nlu.measurement(text) is None
+    assert first(text) is None
 
 
 @pytest.mark.parametrize(
@@ -85,7 +90,7 @@ def say(text: str) -> None:
 def test_voice_proposes_but_never_saves(user):
     say("Tansiyonum 14'e 9")
     response = user.post("/voice/interpret", content=b"audio", headers=AUDIO)
-    assert response.json()["measurement"]["systolic"] == 140
+    assert response.json()["measurements"][0]["systolic"] == 140
     assert user.get("/health-logs").json() == []
     say("evet")
     answer = user.post("/voice/interpret?expect=confirmation", content=b"audio", headers=AUDIO)

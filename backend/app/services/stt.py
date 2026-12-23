@@ -17,6 +17,10 @@ class SpeechUnavailable(Exception):
     pass
 
 
+class Transcript(str):
+    number_confidence: float = 1.0
+
+
 class WhisperTranscriber:
     def __init__(self, model_dir: Path, max_seconds: int):
         self._model_dir = model_dir
@@ -46,10 +50,22 @@ class WhisperTranscriber:
                 vad_filter=True,
                 condition_on_previous_text=False,
                 initial_prompt=HINTS[language],
+                word_timestamps=True,
             )
             if info.duration > self._max_seconds:
                 raise ValueError("audio is too long")
-            return " ".join(segment.text.strip() for segment in segments)
+            segments = list(segments)
+            result = Transcript(" ".join(segment.text.strip() for segment in segments))
+            result.number_confidence = min(
+                (
+                    word.probability
+                    for segment in segments
+                    for word in segment.words or []
+                    if any(char.isdigit() for char in word.word)
+                ),
+                default=1.0,
+            )
+            return result
         except OSError as error:
             raise ValueError("audio cannot be decoded") from error
 

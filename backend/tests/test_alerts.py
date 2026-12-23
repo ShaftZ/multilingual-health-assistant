@@ -11,21 +11,21 @@ from app.main import app
 from app.models import AlertDelivery
 from app.security.crypto import Keyring
 from app.services import alerts, nlu
+from app.services.notifier import NotifierSettings, build
 from test_api import api, client, registration, user
 
 
 class Recorder:
-    result = "sent"
-
     def __init__(self, failures: int = 0):
         self.failures = failures
         self.messages: list[tuple[str, str]] = []
 
-    def send(self, phone: str, message: str) -> None:
+    def send(self, recipient, message) -> str:
         if self.failures:
             self.failures -= 1
             raise ConnectionError
-        self.messages.append((phone, message))
+        self.messages.append((recipient.phone, message.body))
+        return "sent"
 
 
 def add_contact(http, name="Mehmet", phone="+49 30 1234", priority=1):
@@ -105,11 +105,11 @@ def test_permanent_failure_is_visible_and_can_be_raised_again(engine, user):
     assert user.post("/alerts").status_code == 201
 
 
-@pytest.mark.parametrize(("name", "status"), [("disabled", "failed"), ("simulated", "simulated")])
+@pytest.mark.parametrize(("name", "status"), [("", "failed"), ("console", "simulated")])
 def test_nothing_claims_to_be_sent_without_a_provider(engine, user, name, status):
     add_contact(user)
     alert_id = user.post("/alerts").json()["id"]
-    work(engine, alerts.NOTIFIERS[name]())
+    work(engine, build(NotifierSettings(_env_file=None, notifier_channels=name)))
     assert statuses(user, alert_id) == [status]
 
 

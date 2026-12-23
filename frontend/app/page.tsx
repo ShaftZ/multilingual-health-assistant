@@ -19,6 +19,7 @@ export default function Home() {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [alertRequest, setAlertRequest] = useState(0);
   const [timeZone, setTimeZone] = useState("Europe/Berlin");
+  const [critical, setCritical] = useState<string | null>(null);
   const text = TEXT[language];
 
   const loadContacts = useCallback(async () => setContacts(await api<Contact[]>("/emergency-contacts")), []);
@@ -31,7 +32,10 @@ export default function Home() {
     setSignedIn(true);
   }, [loadContacts]);
 
-  const signOut = useCallback(() => setSignedIn(false), []);
+  const signOut = useCallback(() => {
+    setSignedIn(false);
+    setCritical(null);
+  }, []);
 
   useEffect(() => {
     loadUser().catch(signOut);
@@ -51,7 +55,7 @@ export default function Home() {
           </button>
         ))}
       </nav>
-      <h1>{text.title}</h1>
+      <h1 lang={language}>{text.title}</h1>
       {signedIn === null && <p>{text.loading}</p>}
       {signedIn === false && <AuthForm text={text} language={language} onSignedIn={loadUser} />}
       {signedIn && (
@@ -62,6 +66,7 @@ export default function Home() {
             language={language}
             onSaved={() => setRevision((value) => value + 1)}
             onAlert={() => setAlertRequest((value) => value + 1)}
+            onCritical={setCritical}
             onSignedOut={signOut}
           />
           <AlertContacts
@@ -69,10 +74,17 @@ export default function Home() {
             language={language}
             contacts={contacts}
             request={alertRequest}
+            critical={critical}
             onSignedOut={signOut}
           />
           <Medications text={text} language={language} timeZone={timeZone} onSignedOut={signOut} />
-          <Measurements text={text} language={language} revision={revision} onSignedOut={signOut} />
+          <Measurements
+            text={text}
+            language={language}
+            revision={revision}
+            onCritical={setCritical}
+            onSignedOut={signOut}
+          />
           <Reports text={text} language={language} onSignedOut={signOut} />
           <Contacts text={text} contacts={contacts} onChanged={loadContacts} onSignedOut={signOut} />
           <button className="secondary" onClick={async () => {
@@ -84,9 +96,15 @@ export default function Home() {
           </button>
         </>
       )}
-      <a className="emergency" href="tel:112">
-        {text.emergency}
-      </a>
+      <div className="hotlines">
+        <a className="emergency" href="tel:112">
+          {text.emergency}
+        </a>
+        <a className="oncall" href="tel:116117" lang={language}>
+          <span>{text.onCall}</span>
+          <strong>116 117</strong>
+        </a>
+      </div>
     </main>
   );
 }

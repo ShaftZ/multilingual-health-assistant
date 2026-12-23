@@ -4,7 +4,13 @@ import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, ApiError, HealthLog, Measurement } from "../lib/api";
 import { describe, errorText, Language, Text } from "../lib/text";
 
-type Props = { text: Text; language: Language; revision: number; onSignedOut: () => void };
+type Props = {
+  text: Text;
+  language: Language;
+  revision: number;
+  onCritical: (alertId: string) => void;
+  onSignedOut: () => void;
+};
 type Kind = Measurement["kind"];
 
 const KINDS: [Kind, "pressure" | "glucose" | "symptom"][] = [
@@ -44,7 +50,7 @@ function NumberField({ label, name, min, max, optional }: {
   );
 }
 
-export default function Measurements({ text, language, revision, onSignedOut }: Props) {
+export default function Measurements({ text, language, revision, onCritical, onSignedOut }: Props) {
   const [kind, setKind] = useState<Kind>("blood_pressure");
   const [logs, setLogs] = useState<HealthLog[] | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -75,7 +81,9 @@ export default function Measurements({ text, language, revision, onSignedOut }: 
     setNotice(null);
     try {
       const measurement = read(kind, new FormData(form));
-      await api("/health-logs", "POST", { recorded_at: new Date().toISOString(), measurement });
+      const body = { recorded_at: new Date().toISOString(), measurement };
+      const saved = await api<HealthLog>("/health-logs", "POST", body);
+      if (saved.alert_id) onCritical(saved.alert_id);
       form.reset();
       setNotice({ saved: true });
       await load();

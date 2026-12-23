@@ -1,3 +1,4 @@
+import { synthesize } from "./api";
 import type { Language } from "./text";
 
 const SILENCE_MS = 1500;
@@ -54,7 +55,41 @@ export async function record(): Promise<Recording> {
   };
 }
 
-export function speak(message: string, language: Language): Promise<void> {
+let player: HTMLAudioElement | null = null;
+let request = 0;
+
+export function stopSpeaking(): void {
+  request += 1;
+  player?.pause();
+  player?.dispatchEvent(new Event("ended"));
+  player = null;
+  window.speechSynthesis?.cancel();
+}
+
+export async function speak(message: string, language: Language): Promise<void> {
+  stopSpeaking();
+  const current = request;
+  try {
+    const audio = await synthesize(message.slice(0, 600), language);
+    if (current !== request) return;
+    const url = URL.createObjectURL(audio);
+    const element = new Audio(url);
+    player = element;
+    try {
+      await new Promise<void>((resolve, reject) => {
+        element.onended = () => resolve();
+        element.onerror = () => reject();
+        element.play().catch(reject);
+      });
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  } catch {
+    if (current === request) await speakOnDevice(message, language);
+  }
+}
+
+function speakOnDevice(message: string, language: Language): Promise<void> {
   const voice = window.speechSynthesis
     ?.getVoices()
     .find((item) => item.localService && item.lang.toLowerCase().startsWith(language));

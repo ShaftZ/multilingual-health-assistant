@@ -1,0 +1,20 @@
+server {
+    listen 80;
+    server_name ${DOMAIN};
+    server_tokens off;
+    access_log off;
+    resolver 127.0.0.11 valid=30s;
+    set $app http://frontend:3000;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location = /healthz {
+        proxy_pass $app/api/health/live;
+    }
+
+    location / {
+        return 503;
+    }
+}

@@ -1,11 +1,13 @@
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.api.deps import CurrentUser, Db, Vault
+from app.api.alerts import wake_worker
+from app.api.deps import Config, CurrentUser, Db, RedisClient, Vault
 from app.models import AuditEvent, EmergencyContact, HealthLog, Medication
 from app.schemas.api import (
     ContactOut,
@@ -15,10 +17,11 @@ from app.schemas.api import (
     NewHealthLog,
     NewMedication,
 )
-from app.schemas.sensitive import ContactDetails, Measurement, MedicationDetails
-from app.services import records
+from app.schemas.sensitive import AlertPayload, ContactDetails, Measurement, MedicationDetails, ReportReading
+from app.services import alerts, records
 
 router = APIRouter(tags=["health data"])
+FRESH = timedelta(hours=1)
 Limit = Annotated[int, Query(ge=1, le=200)]
 Offset = Annotated[int, Query(ge=0)]
 
@@ -56,10 +59,20 @@ def _contact_out(vault: Vault, row: EmergencyContact) -> ContactOut:
 
 
 @router.post("/health-logs", status_code=201)
-def create_health_log(data: NewHealthLog, db: Db, vault: Vault) -> HealthLogOut:
+def create_health_log(
+    data: NewHealthLog, tasks: BackgroundTasks, db: Db, vault: Vault, redis: RedisClient, config: Config
+) -> HealthLogOut:
     row = records.add_health_log(db, vault, data.measurement, data.recorded_at)
     _audit(db, vault.user_id, "health_logs.created")
-    return _log_out(vault, row)
+    result = _log_out(vault, row)
+    kind = alerts.critical_kind(data.measurement, config)
+    if kind and abs(datetime.now(UTC) - data.recorded_at) <= FRESH:
+        reading = ReportReading(recorded_at=data.recorded_at, measurement=data.measurement)
+        alert, created = alerts.raise_alert(db, vault, kind, AlertPayload(readings=[reading]))
+        result.alert_id = alert.id
+        if created:
+            tasks.add_task(wake_worker, redis, alert.id)
+    return result
 
 
 @router.get("/health-logs")

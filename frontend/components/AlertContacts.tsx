@@ -10,19 +10,44 @@ type Props = {
   language: Language;
   contacts: Contact[];
   request: number;
+  critical: string | null;
   onSignedOut: () => void;
 };
 
 const POLL_MS = 2000;
 const POLLS = 15;
 
-export default function AlertContacts({ text, language, contacts, request, onSignedOut }: Props) {
+export default function AlertContacts({ text, language, contacts, request, critical, onSignedOut }: Props) {
   const [asking, setAsking] = useState(false);
   const [alert, setAlert] = useState<Alert | null>(null);
   const [problem, setProblem] = useState("");
   const [waiting, setWaiting] = useState(false);
   const sending = useRef(false);
   const handled = useRef(request);
+  const followed = useRef<string | null>(null);
+  const section = useRef<HTMLElement>(null);
+
+  function failed(error: unknown) {
+    const code = error instanceof ApiError ? error.status : -1;
+    if (code === 401) return onSignedOut();
+    const outcome = code === 409 ? text.alert.noContacts : text.alert.nobody;
+    setProblem(outcome);
+    void speak(outcome, language);
+  }
+
+  async function follow(first: Alert, introduction = "") {
+    let current = first;
+    setAlert(current);
+    for (let poll = 0; poll < POLLS && current.deliveries.some((d) => d.status === "pending"); poll++) {
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      current = await api<Alert>(`/alerts/${current.id}`);
+      setAlert(current);
+    }
+    const reached = current.deliveries.some((d) => d.status === "sent");
+    const outcome = reached ? text.alert.reached : text.alert.nobody;
+    setProblem(reached ? "" : outcome);
+    void speak([introduction, outcome].filter(Boolean).join(" "), language);
+  }
 
   async function send() {
     if (sending.current) return;
@@ -31,28 +56,25 @@ export default function AlertContacts({ text, language, contacts, request, onSig
     setProblem("");
     setWaiting(true);
     try {
-      let current = await api<Alert>("/alerts", "POST");
-      setAlert(current);
-      for (let poll = 0; poll < POLLS && current.deliveries.some((d) => d.status === "pending"); poll++) {
-        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-        current = await api<Alert>(`/alerts/${current.id}`);
-        setAlert(current);
-      }
-      const reached = current.deliveries.some((d) => d.status === "sent");
-      const outcome = reached ? text.alert.reached : text.alert.nobody;
-      setProblem(reached ? "" : outcome);
-      void speak(outcome, language);
+      await follow(await api<Alert>("/alerts", "POST"));
     } catch (error) {
-      const code = error instanceof ApiError ? error.status : -1;
-      if (code === 401) return onSignedOut();
-      const outcome = code === 409 ? text.alert.noContacts : text.alert.nobody;
-      setProblem(outcome);
-      void speak(outcome, language);
+      failed(error);
     } finally {
       sending.current = false;
       setWaiting(false);
     }
   }
+
+  useEffect(() => {
+    if (!critical || critical === followed.current) return;
+    followed.current = critical;
+    setProblem("");
+    section.current?.scrollIntoView({ block: "start" });
+    void speak(text.alert.critical, language);
+    api<Alert>(`/alerts/${critical}`)
+      .then((found) => follow(found, text.alert.critical))
+      .catch(failed);
+  });
 
   useEffect(() => {
     if (request === handled.current) return;
@@ -61,7 +83,15 @@ export default function AlertContacts({ text, language, contacts, request, onSig
   });
 
   return (
-    <section className="alerting">
+    <section className="alerting" ref={section}>
+      {critical && (
+        <div className="alarm" role="alert">
+          <strong>{text.alert.critical}</strong>
+          <a className="emergency" href="tel:112">
+            {text.emergency}
+          </a>
+        </div>
+      )}
       {asking ? (
         <div className="alarm" role="alertdialog" aria-label={text.alert.question}>
           <strong>{text.alert.question}</strong>

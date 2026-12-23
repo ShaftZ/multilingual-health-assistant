@@ -1,4 +1,6 @@
 -r requirements.txt
+fhir.resources==8.4.0
+pypdf==7.4.2
 pytest==9.2.0
 httpx
 fakeredis==2.42.0
